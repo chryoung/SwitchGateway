@@ -7,11 +7,20 @@ using System.Linq;
 using System.Management;
 using System.Net.NetworkInformation;
 using System.Windows.Forms;
+using System.IO;
+using System.Text.Json;
 
 namespace SwitchGateway
 {
     public partial class Form1 : Form
     {
+        private readonly string configFile = "config.json";
+
+        private class GatewayConfig
+        {
+            public string[] PredefinedGateways { get; set; }
+        }
+
         private NotifyIcon notifyIcon;
         private ContextMenuStrip contextMenu;
         private string[] predefinedGateways;
@@ -25,17 +34,28 @@ namespace SwitchGateway
 
         private void LoadPredefinedGateways()
         {
-            string gatewaysString = ConfigurationManager.AppSettings["PredefinedGateways"];
-            if (!string.IsNullOrEmpty(gatewaysString))
+            string configPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, configFile);
+            if (File.Exists(configPath))
             {
-                predefinedGateways = gatewaysString.Split(new char[] { ',' }, StringSplitOptions.RemoveEmptyEntries)
-                                                   .Select(s => s.Trim())
-                                                   .ToArray();
+                try
+                {
+                    var json = File.ReadAllText(configPath);
+                    var config = JsonSerializer.Deserialize<GatewayConfig>(json);
+                    if (config?.PredefinedGateways != null && config.PredefinedGateways.Length > 0)
+                    {
+                        predefinedGateways = config.PredefinedGateways;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"Failed to read {configFile}: {ex.Message}", "Configuration Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
             }
-            else
+
+            // Fallback or error handling if the setting is missing or empty
+            if (predefinedGateways == null || predefinedGateways.Length == 0)
             {
-                // Fallback or error handling if the setting is missing or empty
-                MessageBox.Show("The 'PredefinedGateways' setting is missing or empty in App.config. Using default gateways.", "Configuration Warning", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show($"No predefined gateways are read. Fallback to default gateways.", "Configuration Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 predefinedGateways = new string[] { "192.168.1.1", "10.0.0.1", "192.168.0.1" }; // Default fallback
             }
         }
